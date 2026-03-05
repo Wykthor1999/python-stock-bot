@@ -1,0 +1,133 @@
+pip install requests beautifulsoup4 PyPDF2 pywhatkit
+import requests
+from bs4 import BeautifulSoup
+import PyPDF2
+import pywhatkit
+import datetime
+
+# ======================
+# CONFIG
+# ======================
+
+CURRICULO = "curriculo.pdf"
+NUMERO_WHATSAPP = "+5511948389736"
+LOCAL = "Brazil"
+MAX_VAGAS = 5
+
+# ======================
+# Ler currículo
+# ======================
+
+def extrair_texto_curriculo(pdf):
+    texto = ""
+    with open(pdf, "rb") as f:
+        reader = PyPDF2.PdfReader(f)
+        for page in reader.pages:
+            texto += page.extract_text()
+    return texto
+
+# ======================
+# Pegar palavras chave
+# ======================
+
+def extrair_keywords(texto):
+
+    keywords = [
+        "python",
+        "data",
+        "machine learning",
+        "ai",
+        "backend",
+        "software engineer",
+        "data scientist",
+        "developer"
+    ]
+
+    encontradas = [k for k in keywords if k.lower() in texto.lower()]
+    return encontradas
+
+# ======================
+# Buscar vagas LinkedIn
+# ======================
+
+def buscar_vagas(keyword):
+
+    url = f"https://www.linkedin.com/jobs/search/?keywords={keyword}&location={LOCAL}"
+
+    headers = {
+        "User-Agent": "Mozilla/5.0"
+    }
+
+    r = requests.get(url, headers=headers)
+    soup = BeautifulSoup(r.text, "html.parser")
+
+    vagas = []
+
+    for vaga in soup.select(".base-card")[:MAX_VAGAS]:
+
+        titulo = vaga.select_one(".base-search-card__title").text.strip()
+        empresa = vaga.select_one(".base-search-card__subtitle").text.strip()
+        link = vaga.select_one("a")["href"]
+
+        vagas.append({
+            "titulo": titulo,
+            "empresa": empresa,
+            "link": link
+        })
+
+    return vagas
+
+
+# ======================
+# Montar mensagem
+# ======================
+
+def montar_mensagem(vagas):
+
+    msg = "🚀 Vagas encontradas no LinkedIn:\n\n"
+
+    for v in vagas:
+        msg += f"💼 {v['titulo']}\n"
+        msg += f"🏢 {v['empresa']}\n"
+        msg += f"🔗 {v['link']}\n\n"
+
+    return msg
+
+
+# ======================
+# Enviar WhatsApp
+# ======================
+
+def enviar_whatsapp(msg):
+
+    agora = datetime.datetime.now()
+    hora = agora.hour
+    minuto = agora.minute + 1
+
+    pywhatkit.sendwhatmsg(
+        NUMERO_WHATSAPP,
+        msg,
+        hora,
+        minuto
+    )
+
+
+# ======================
+# MAIN
+# ======================
+
+texto = extrair_texto_curriculo(CURRICULO)
+
+keywords = extrair_keywords(texto)
+
+todas_vagas = []
+
+for k in keywords:
+    vagas = buscar_vagas(k)
+    todas_vagas.extend(vagas)
+
+mensagem = montar_mensagem(todas_vagas[:MAX_VAGAS])
+
+enviar_whatsapp(mensagem)
+
+print("✅ Vagas enviadas no WhatsApp")
